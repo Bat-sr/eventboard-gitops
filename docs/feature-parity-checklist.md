@@ -12,7 +12,7 @@ Use two browsers (or one normal and one private window) for user A and user B. T
 - [ ] 4. A creates a FIFO post and an owner-selects post. The manage page shows each of them (it shows one post at a time: the newest, or `/ActivityPost/Index/<id>`).
 - [ ] 5. B joins the FIFO post. B is accepted at once.
 - [ ] 6. A's bell shows "New Member Joined". B's bell shows "Application Accepted".
-- [ ] 7. Fill the FIFO post (create it with a small "max members" so that the joining users fill it). The post becomes Closed. A and every member get "Activity is Now Full".
+- [ ] 7. Fill the FIFO post (create it with a small "max members" so that the joining users fill it). The post becomes Closed. A and the members who joined earlier get "Activity is Now Full" (the member who filled the post gets "Application Accepted", same as the original app).
 - [ ] 8. B applies to the owner-selects post. A accepts it (or rejects it). B gets a notification.
 - [ ] 9. Close a post, delete it (hard delete), see it in Archive, restore it. Restore is blocked when the post is expired or full. Hard delete removes it for good.
 - [ ] 10. A invites B from B's profile. B's My Board shows the invitation with A's name and a link to A's profile. B accepts. An application is created and A gets a notification.

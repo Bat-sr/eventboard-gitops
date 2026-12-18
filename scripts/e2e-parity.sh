@@ -127,8 +127,10 @@ must_succeed "$resp" "C join FIFO"
 [ "$(search_status "$FIFO_T")" = "Closed" ] || fail "full FIFO post is not Closed"
 wait_notification a "Activity is Now Full"
 wait_notification b "Activity is Now Full"
-wait_notification c "Activity is Now Full"
-ok "full FIFO post becomes Closed, A, B and C get \"Activity is Now Full\""
+# Same as the original app: the member who fills the post is not in the "full" list (the query runs
+# before his application is saved). He gets "Application Accepted" instead. Kept on purpose (parity).
+wait_notification c "Application Accepted"
+ok "full FIFO post becomes Closed, A and B get \"Activity is Now Full\", C gets \"Application Accepted\""
 
 # 8. B applies to the owner-selects post, A accepts, B gets a notification
 resp="$(form_post b /ActivityPost/Apply --data-urlencode "postId=$OWNER" --data-urlencode "applicantName=$B_NAME" --data-urlencode "message=please")"
