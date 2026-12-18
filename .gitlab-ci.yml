@@ -12,6 +12,8 @@ workflow:
   auto_cancel:
     on_new_commit: interruptible
   rules:
+    # "Run pipeline" button, API call or schedule: used to start the end-to-end test (e2e:compose).
+    - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "schedule"
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
       when: never
@@ -19,6 +21,7 @@ workflow:
 
 stages:
   - validate
+  - e2e
 
 variables:
   HELM_VERSION: "v3.19.0"  # verify: any v3.19.x or newer 3.x tarball name that exists on get.helm.sh
@@ -64,3 +67,83 @@ validate:
     - kubeconform -v
     - kustomize version
     - bash scripts/validate.sh
+
+# End-to-end test of the whole system (task 2: feature parity on docker compose).
+# Starts postgres + the 4 services with docker compose, using the images CI already pushed
+# (the tags written in apps/<service>/$E2E_ENV.yaml), then runs scripts/smoke-e2e.sh through the web.
+# It does not run on every commit (it costs CI minutes). Start it with: Build > Pipelines > Run pipeline
+# (optional variable E2E_ENV = dev | uat | prod, default dev).
+# Needs: each service project lets this group pull its images
+#   (service project > Settings > CI/CD > Job token permissions > add group eventboard2).
+e2e:compose:
+  stage: e2e
+  needs: []
+  image: docker:28
+  services:
+    - name: docker:28-dind
+      alias: docker
+  interruptible: true
+  timeout: 30m
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api" || $CI_PIPELINE_SOURCE == "schedule"
+  variables:
+    DOCKER_HOST: tcp://docker:2376
+    DOCKER_TLS_CERTDIR: "/certs"
+    DOCKER_TLS_VERIFY: "1"
+    DOCKER_CERT_PATH: "/certs/client"
+    E2E_ENV: dev
+    BASE_URL: http://docker:8080
+  script:
+    - apk add --no-cache bash curl coreutils openssl grep sed
+    - echo "$CI_JOB_TOKEN" | docker login -u gitlab-ci-token --password-stdin "$CI_REGISTRY"
+    # 1. Random passwords for this run only (they live in the job, never in Git).
+    - |
+      {
+        echo "POSTGRES_ADMIN_PASSWORD=$(openssl rand -hex 16)"
+        echo "USERS_DB_PASSWORD=$(openssl rand -hex 16)"
+        echo "EVENTS_DB_PASSWORD=$(openssl rand -hex 16)"
+        echo "ENGAGEMENT_DB_PASSWORD=$(openssl rand -hex 16)"
+        echo "INTERNAL_JWT_KEY=$(openssl rand -hex 32)"
+      } > local/.env
+    # 2. Image of each service = the tag that GitOps says is deployed in $E2E_ENV.
+    - |
+      for s in user-service event-service engagement-service web; do
+        tag="$(grep -E '^[[:space:]]+tag:' "apps/$s/$E2E_ENV.yaml" | head -1 | sed -E 's/.*tag:[[:space:]]*"?([^"]*)"?.*/\1/')"
+        [ -n "$tag" ] || { echo "no image.tag in apps/$s/$E2E_ENV.yaml"; exit 1; }
+        var="$(echo "$s" | tr 'a-z-' 'A-Z_')_IMAGE"
+        echo "$var=$CI_REGISTRY/$CI_PROJECT_NAMESPACE/$s:$tag" | tee -a local/.env
+      done
+    # 3. Postgres with the init script baked in (dind cannot see the job's files, so no bind mount).
+    - |
+      printf 'FROM postgres:16-alpine\nCOPY init-databases.sh /docker-entrypoint-initdb.d/10-init.sh\n' \
+        | docker build -t eventboard-e2e-postgres -f - platform/env/base
+    # 4. Start everything and wait for the web to be ready (max 4 minutes).
+    - cd local
+    - docker compose -f docker-compose.yml -f docker-compose.e2e.yml --env-file .env up -d --no-build
+    - |
+      for i in $(seq 1 48); do
+        if [ "$(curl -s -o /dev/null -w '%{http_code}' "$BASE_URL/healthz/ready")" = "200" ]; then echo "web is ready after $((i*5))s"; break; fi
+        [ "$i" = 48 ] && { echo "web did not become ready"; exit 1; }
+        sleep 5
+      done
+    - docker compose -f docker-compose.yml -f docker-compose.e2e.yml --env-file .env ps
+    # 5. Every service answers health and /version (parity check 18).
+    - |
+      for port in 8080 5101 5102 5103; do
+        code="$(curl -s -o /dev/null -w '%{http_code}' "http://docker:$port/healthz/ready")"
+        echo "port $port /healthz/ready -> $code   /version -> $(curl -s "http://docker:$port/version")"
+        [ "$code" = "200" ] || exit 1
+      done
+    # 6. Smoke test through the web: register, board, my board, create a post, see it on the board.
+    - cd ..
+    - bash scripts/smoke-e2e.sh "$BASE_URL"
+  after_script:
+    - cd local
+    - docker compose -f docker-compose.yml -f docker-compose.e2e.yml --env-file .env ps -a > ../e2e-ps.txt 2>&1 || true
+    - docker compose -f docker-compose.yml -f docker-compose.e2e.yml --env-file .env logs --no-color > ../e2e-logs.txt 2>&1 || true
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - e2e-ps.txt
+      - e2e-logs.txt

@@ -1,0 +1,32 @@
+# Override for the end-to-end test in GitLab CI (job e2e:compose in .gitlab-ci.yml).
+# It runs the SAME docker-compose.yml, but with the images that CI already built and pushed,
+# instead of building from the source folders. So we test exactly the images that Argo CD deploys.
+#
+# Used like this (the job sets the *_IMAGE variables from apps/<service>/<env>.yaml):
+#   docker compose -f docker-compose.yml -f docker-compose.e2e.yml --env-file .env up -d --no-build
+#
+# Why the postgres change: in CI, Docker runs in a separate container (docker:dind), which cannot see
+# the job's files, so a bind mount of init-databases.sh would be empty. The job bakes the script into
+# a small image (eventboard-e2e-postgres) instead.
+
+services:
+  postgres:
+    image: eventboard-e2e-postgres
+    volumes: !override
+      - pgdata:/var/lib/postgresql/data
+
+  user-service:
+    image: ${USER_SERVICE_IMAGE:?set USER_SERVICE_IMAGE}
+    build: !reset null
+
+  event-service:
+    image: ${EVENT_SERVICE_IMAGE:?set EVENT_SERVICE_IMAGE}
+    build: !reset null
+
+  engagement-service:
+    image: ${ENGAGEMENT_SERVICE_IMAGE:?set ENGAGEMENT_SERVICE_IMAGE}
+    build: !reset null
+
+  web:
+    image: ${WEB_IMAGE:?set WEB_IMAGE}
+    build: !reset null
