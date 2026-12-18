@@ -94,7 +94,7 @@ e2e:compose:
     E2E_ENV: dev
     BASE_URL: http://docker:8080
   script:
-    - apk add --no-cache bash curl coreutils openssl grep sed
+    - apk add --no-cache bash curl coreutils openssl grep sed jq
     - echo "$CI_JOB_TOKEN" | docker login -u gitlab-ci-token --password-stdin "$CI_REGISTRY"
     # 1. Random passwords for this run only (they live in the job, never in Git).
     - |
@@ -137,6 +137,8 @@ e2e:compose:
     # 6. Smoke test through the web: register, board, my board, create a post, see it on the board.
     - cd ..
     - bash scripts/smoke-e2e.sh "$BASE_URL"
+    # 7. Feature parity: the 18 checks of docs/feature-parity-checklist.md with three users.
+    - bash scripts/e2e-parity.sh "$BASE_URL"
   after_script:
     - cd local
     - docker compose -f docker-compose.yml -f docker-compose.e2e.yml --env-file .env ps -a > ../e2e-ps.txt 2>&1 || true
