@@ -24,7 +24,7 @@ curl_web() {
 fail() { echo "FAIL: $*" >&2; exit 1; }
 ok() { echo "ok: $*"; }
 
-token_from() { grep -o 'name="__RequestVerificationToken"[^>]*value="[^"]*"' | head -1 | sed 's/.*value="//; s/"$//'; }
+token_from() { grep -o 'name="__RequestVerificationToken"[^>]*value="[^"]*"' | sed -n 1p | sed 's/.*value="//; s/"$//'; }
 
 # 1. health
 code="$(curl_web -o /dev/null -w '%{http_code}' "$BASE/healthz/ready")"
