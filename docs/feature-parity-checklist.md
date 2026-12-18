@@ -9,7 +9,7 @@ Use two browsers (or one normal and one private window) for user A and user B. T
 - [ ] 1. The board loads without login. Search and every filter work.
 - [ ] 2. Register user A (you are logged in at once). Log out. Log in again with "Remember me".
 - [ ] 3. Register user B.
-- [ ] 4. A creates a FIFO post and an owner-selects post. The manage page lists both.
+- [ ] 4. A creates a FIFO post and an owner-selects post. The manage page shows each of them (it shows one post at a time: the newest, or `/ActivityPost/Index/<id>`).
 - [ ] 5. B joins the FIFO post. B is accepted at once.
 - [ ] 6. A's bell shows "New Member Joined". B's bell shows "Application Accepted".
 - [ ] 7. Fill the FIFO post (create it with a small "max members" so that the joining users fill it). The post becomes Closed. A and every member get "Activity is Now Full".

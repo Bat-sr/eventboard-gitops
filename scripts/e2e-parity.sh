@@ -102,14 +102,14 @@ register b "$B_NAME" "$B_MAIL"
 register c "$C_NAME" "$C_MAIL"
 ok "register B and C"
 
-# 4. A creates a FIFO post and an owner-selects post, the manage page lists both
+# 4. A creates a FIFO post and an owner-selects post, the manage page shows each of them
+#    (like the original app, the manage page shows one post: the newest, or the one in the URL)
 FIFO_T="FIFO $RUN"; OWNER_T="Owner $RUN"
 FIFO="$(create_post a "$FIFO_T" fifo 2 "$SOON" "$LATER")"
 OWNER="$(create_post a "$OWNER_T" owner 5 "$SOON" "$LATER")"
-manage="$(req a "$BASE/ActivityPost/Index")"
-contains "$manage" "$FIFO_T" || fail "manage page does not list the FIFO post"
-contains "$manage" "$OWNER_T" || fail "manage page does not list the owner-selects post"
-ok "A creates a FIFO and an owner-selects post, manage page lists both"
+contains "$(req a "$BASE/ActivityPost/Index")" "$OWNER_T" || fail "manage page does not show the newest post"
+contains "$(req a "$BASE/ActivityPost/Index/$FIFO")" "$FIFO_T" || fail "manage page does not show the FIFO post"
+ok "A creates a FIFO and an owner-selects post, manage page shows both"
 
 # 5. B joins the FIFO post and is accepted at once
 resp="$(json_post b /Event/SubmitApplication "$(jq -nc --argjson p "$FIFO" --arg n "$B_NAME" '{postId:$p, applicantName:$n, message:"hi"}')")"
