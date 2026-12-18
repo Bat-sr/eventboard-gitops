@@ -1,0 +1,6 @@
+apiVersion: v2
+name: dotnet-service
+description: One generic chart for every EventBoard service (web and the three APIs). Each service only supplies values.
+type: application
+version: 0.1.0
+appVersion: "1.0.0"

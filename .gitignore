@@ -1,0 +1,4 @@
+rendered-*.yaml
+local/.env
+*.pem
+*.key

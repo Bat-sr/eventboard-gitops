@@ -1,0 +1,24 @@
+{{- if .Values.ingress.enabled }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ include "dotnet-service.fullname" . }}
+  labels:
+    {{- include "dotnet-service.labels" . | nindent 4 }}
+  annotations:
+    # Wave 2: after the Deployment exists.
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  ingressClassName: {{ .Values.ingress.className }}
+  rules:
+    - host: {{ required "ingress.host is required when ingress.enabled is true" .Values.ingress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ include "dotnet-service.fullname" . }}
+                port:
+                  number: {{ .Values.service.port }}
+{{- end }}

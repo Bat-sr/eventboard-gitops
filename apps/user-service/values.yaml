@@ -1,0 +1,29 @@
+# Settings of user-service that are the same in every environment.
+name: user-service
+component: api
+image:
+  repository: registry.gitlab.com/eventboard2/user-service
+database:
+  enabled: true
+  existingSecret: users-db
+migration:
+  enabled: true
+# The private key is mounted only here. The other services get the public key only.
+secretFiles:
+  - name: jwt
+    secretName: jwt-user-keys
+    mountPath: /app/secrets/jwt
+secretEnv:
+  - name: InternalAuth__Key
+    secretName: jwt-internal
+    key: key
+app:
+  env:
+    Jwt__PrivateKeyPath: /app/secrets/jwt/private.pem
+    Jwt__PublicKeyPath: /app/secrets/jwt/public.pem
+    InternalAuth__ServiceName: user-service
+networkPolicy:
+  allowFromApps:
+    - web
+    - event-service
+    - engagement-service

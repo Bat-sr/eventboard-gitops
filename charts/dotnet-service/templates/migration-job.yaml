@@ -1,0 +1,85 @@
+{{- if .Values.migration.enabled }}
+# Runs "dotnet <service>.dll --migrate-only" as an Argo CD Sync hook in wave 0:
+# the Deployment (wave 1) only starts after this Job succeeds.
+# BeforeHookCreation deletes the old Job first, so a Job (its spec is immutable) can be re-created on every sync.
+#
+# EF Core migrations only go forward. Rolling back the image does NOT roll back the schema.
+# Use the expand/contract pattern for risky changes (see docs/industry-notes.md).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "dotnet-service.fullname" . }}-migrate
+  labels:
+    {{- include "dotnet-service.labels" . | nindent 4 }}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "0"
+spec:
+  backoffLimit: {{ .Values.migration.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migration.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "dotnet-service.labels" . | nindent 8 }}
+        eventboard.io/db-client: "true"
+    spec:
+      restartPolicy: Never
+      serviceAccountName: {{ include "dotnet-service.fullname" . }}
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      initContainers:
+        # Waits until the shared PostgreSQL accepts a login for this service (the platform init Job creates the role and database).
+        - name: wait-for-db
+          image: "{{ .Values.migration.waitImage.repository }}:{{ .Values.migration.waitImage.tag }}"
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - 'until PGPASSWORD="$DB_PASSWORD" psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -c "select 1" >/dev/null 2>&1; do echo waiting for $DB_NAME; sleep 3; done'
+          env:
+            {{- include "dotnet-service.dbEnv" . | nindent 12 }}
+            - name: HOME
+              value: /tmp
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+            runAsUser: 70
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: migrate
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["--migrate-only"]
+          envFrom:
+            - configMapRef:
+                name: {{ include "dotnet-service.fullname" . }}-config
+          env:
+            {{- include "dotnet-service.env" . | nindent 12 }}
+          resources:
+            requests: {cpu: 100m, memory: 256Mi}
+            limits: {cpu: "1", memory: 512Mi}
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          volumeMounts:
+            {{- include "dotnet-service.volumeMounts" . | nindent 12 }}
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        {{- if .Values.dataProtection.persistence.enabled }}
+        - name: keys
+          emptyDir: {}
+        {{- end }}
+        {{- if .Values.secretFiles }}
+        {{- include "dotnet-service.secretVolumes" . | nindent 8 }}
+        {{- end }}
+{{- end }}

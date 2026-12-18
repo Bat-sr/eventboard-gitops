@@ -1,0 +1,20 @@
+# App of apps: the only thing applied by hand (after Argo CD and its CRDs exist).
+# It points Argo CD at argocd/apps, and everything else (projects, ApplicationSets, Traefik, metrics-server) comes from Git.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://gitlab.com/eventboard2/gitops.git
+    targetRevision: main
+    path: argocd/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

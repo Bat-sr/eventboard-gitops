@@ -1,0 +1,16 @@
+{{- if or .Values.pdb.enabled .Values.autoscaling.enabled }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "dotnet-service.fullname" . }}
+  labels:
+    {{- include "dotnet-service.labels" . | nindent 4 }}
+  annotations:
+    # Wave 2: after the Deployment exists.
+    argocd.argoproj.io/sync-wave: "2"
+spec:
+  minAvailable: {{ .Values.pdb.minAvailable }}
+  selector:
+    matchLabels:
+      {{- include "dotnet-service.selectorLabels" . | nindent 6 }}
+{{- end }}

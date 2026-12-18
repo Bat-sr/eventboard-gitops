@@ -1,0 +1,11 @@
+# Installs Argo CD from the official manifest (version pinned) and applies the Ingress health patch.
+# Apply with: kubectl apply -k argocd/bootstrap --server-side --force-conflicts
+# root-app.yaml is NOT listed here: it needs the Application CRD, which this install creates. The bootstrap script applies it afterwards.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: argocd
+resources:
+  # verify: ARGOCD_VERSION v3.5.6 is the version used by the v1 bootstrap script. Check the newest stable release before the first install.
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.6/manifests/install.yaml
+patches:
+  - path: argocd-cm-patch.yaml

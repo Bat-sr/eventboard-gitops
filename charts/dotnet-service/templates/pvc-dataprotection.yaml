@@ -1,0 +1,23 @@
+{{- if .Values.dataProtection.persistence.enabled }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "dotnet-service.fullname" . }}-dataprotection
+  labels:
+    {{- include "dotnet-service.labels" . | nindent 4 }}
+  annotations:
+    # Wave 1 (same as the Deployment) on purpose. With WaitForFirstConsumer storage (kind default) the PVC
+    # stays Pending until a pod uses it, and Argo CD waits for every earlier wave to be Healthy.
+    # In an earlier wave it would block the sync forever.
+    argocd.argoproj.io/sync-wave: "1"
+    # Never delete the key ring by accident (it keeps login cookies valid across restarts).
+    helm.sh/resource-policy: keep
+    argocd.argoproj.io/sync-options: Prune=false
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: {{ .Values.dataProtection.persistence.storageClassName }}
+  resources:
+    requests:
+      storage: {{ .Values.dataProtection.persistence.size }}
+{{- end }}

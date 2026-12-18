@@ -1,0 +1,130 @@
+# Runs the whole EventBoard (4 services + PostgreSQL) on your laptop. Used for the feature parity test.
+# The five repos must sit side by side (scripts: local/clone-all.ps1):
+#   <parent>/gitops/local/docker-compose.yml   <parent>/web   <parent>/user-service   <parent>/event-service   <parent>/engagement-service
+#
+# Start:  docker compose --env-file .env up --build
+# Open:   http://localhost:8080
+# Stop:   docker compose down        (add -v to delete the databases too)
+
+x-api-common: &api-common
+  restart: unless-stopped
+  depends_on:
+    postgres:
+      condition: service_healthy
+    keygen:
+      condition: service_completed_successfully
+  volumes:
+    - jwtkeys:/app/secrets/jwt:ro
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD in .env}
+      USERS_DB_PASSWORD: ${USERS_DB_PASSWORD:?set USERS_DB_PASSWORD in .env}
+      EVENTS_DB_PASSWORD: ${EVENTS_DB_PASSWORD:?set EVENTS_DB_PASSWORD in .env}
+      ENGAGEMENT_DB_PASSWORD: ${ENGAGEMENT_DB_PASSWORD:?set ENGAGEMENT_DB_PASSWORD in .env}
+      TZ: Asia/Bangkok
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Runs once, when the data volume is created. Creates the three roles and databases.
+      - ../platform/env/base/init-databases.sh:/docker-entrypoint-initdb.d/10-init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    ports:
+      - "5432:5432"
+
+  # Makes the RSA key pair for user tokens once. user-service signs with the private key, the others only read the public key.
+  keygen:
+    image: alpine:3.22
+    command:
+      - sh
+      - -c
+      - |
+        if [ ! -f /keys/private.pem ]; then
+          apk add --no-cache openssl
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out /keys/private.pem
+          openssl pkey -in /keys/private.pem -pubout -out /keys/public.pem
+        fi
+        chmod 644 /keys/private.pem /keys/public.pem
+    volumes:
+      - jwtkeys:/keys
+
+  user-service:
+    <<: *api-common
+    build:
+      context: ../../user-service
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      TZ: Asia/Bangkok
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=users_db;Username=users_app;Password=${USERS_DB_PASSWORD}
+      Database__MigrateOnStartup: "true"
+      Jwt__PrivateKeyPath: /app/secrets/jwt/private.pem
+      Jwt__PublicKeyPath: /app/secrets/jwt/public.pem
+      InternalAuth__Key: ${INTERNAL_JWT_KEY:?set INTERNAL_JWT_KEY in .env (at least 32 characters)}
+      InternalAuth__ServiceName: user-service
+    ports:
+      - "5101:8080"
+
+  event-service:
+    <<: *api-common
+    build:
+      context: ../../event-service
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      TZ: Asia/Bangkok
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=events_db;Username=events_app;Password=${EVENTS_DB_PASSWORD}
+      Database__MigrateOnStartup: "true"
+      Jwt__PublicKeyPath: /app/secrets/jwt/public.pem
+      InternalAuth__Key: ${INTERNAL_JWT_KEY:?set INTERNAL_JWT_KEY in .env (at least 32 characters)}
+      InternalAuth__ServiceName: event-service
+      Services__UserServiceUrl: http://user-service:8080
+      Services__EngagementServiceUrl: http://engagement-service:8080
+    ports:
+      - "5102:8080"
+
+  engagement-service:
+    <<: *api-common
+    build:
+      context: ../../engagement-service
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      TZ: Asia/Bangkok
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=engagement_db;Username=engagement_app;Password=${ENGAGEMENT_DB_PASSWORD}
+      Database__MigrateOnStartup: "true"
+      Jwt__PublicKeyPath: /app/secrets/jwt/public.pem
+      InternalAuth__Key: ${INTERNAL_JWT_KEY:?set INTERNAL_JWT_KEY in .env (at least 32 characters)}
+      InternalAuth__ServiceName: engagement-service
+      Services__UserServiceUrl: http://user-service:8080
+      Services__EventServiceUrl: http://event-service:8080
+    ports:
+      - "5103:8080"
+
+  web:
+    build:
+      context: ../../web
+    restart: unless-stopped
+    depends_on:
+      - user-service
+      - event-service
+      - engagement-service
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      TZ: Asia/Bangkok
+      Services__UserServiceUrl: http://user-service:8080
+      Services__EventServiceUrl: http://event-service:8080
+      Services__EngagementServiceUrl: http://engagement-service:8080
+      App__UseHttpsRedirection: "false"
+    volumes:
+      - webkeys:/app/keys
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:
+  jwtkeys:
+  webkeys:

@@ -1,0 +1,66 @@
+# Validation pipeline for the GitOps repo.
+# It renders the Helm chart for every service and environment and builds the platform kustomizations,
+# so a broken template or a wrong value is caught in the merge request, before Argo CD sees it.
+#
+# Bot commits from the service pipelines (dev, uat) contain [skip ci], so this does not run for them.
+# The prod promotion merge requests are NOT skipped: this pipeline runs on them.
+#
+# Helm is pinned to 3.x on purpose: Argo CD renders charts with its own bundled Helm 3,
+# so we validate with the same major version. (Helm 4 exists, but Argo CD does not use it yet.)
+
+workflow:
+  auto_cancel:
+    on_new_commit: interruptible
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages:
+  - validate
+
+variables:
+  HELM_VERSION: "v3.19.0"  # verify: any v3.19.x or newer 3.x tarball name that exists on get.helm.sh
+  KUBECONFORM_VERSION: "v0.7.0"
+  # sha256 of kubeconform-linux-amd64.tar.gz v0.7.0 (from the official CHECKSUMS file of the release)
+  KUBECONFORM_SHA256: "c31518ddd122663b3f3aa874cfe8178cb0988de944f29c74a0b9260920d115d3"
+  KUSTOMIZE_VERSION: "v5.7.1"  # verify: the tag kustomize/v5.7.1 exists on github.com/kubernetes-sigs/kustomize/releases
+
+validate:
+  stage: validate
+  image: alpine:3.22
+  interruptible: true
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes:
+        - charts/**/*
+        - apps/**/*
+        - platform/**/*
+        - argocd/**/*
+        - local/**/*
+        - scripts/validate.sh
+        - .gitlab-ci.yml
+  script:
+    - apk add --no-cache bash curl git yamllint
+    # Helm: download the tarball and check it against the checksum file published next to it.
+    - curl -fsSL -o /tmp/helm.tgz "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+    - curl -fsSL -o /tmp/helm.sha256 "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz.sha256sum"
+    - echo "$(cut -d' ' -f1 /tmp/helm.sha256)  /tmp/helm.tgz" | sha256sum -c -
+    - tar -xzf /tmp/helm.tgz -C /tmp
+    - mv /tmp/linux-amd64/helm /usr/local/bin/helm
+    # kubeconform: pinned version and pinned checksum.
+    - curl -fsSL -o /tmp/kc.tgz "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+    - echo "${KUBECONFORM_SHA256}  /tmp/kc.tgz" | sha256sum -c -
+    - tar -xzf /tmp/kc.tgz -C /usr/local/bin kubeconform
+    # kustomize: pinned version, checked against the checksums.txt published in the same GitHub release.
+    - KZ_FILE="kustomize_${KUSTOMIZE_VERSION}_linux_amd64.tar.gz"
+    - curl -fsSL -o "/tmp/${KZ_FILE}" "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/${KZ_FILE}"
+    - curl -fsSL -o /tmp/kz-checksums.txt "https://github.com/kubernetes-sigs/kustomize/releases/download/kustomize%2F${KUSTOMIZE_VERSION}/checksums.txt"
+    - (cd /tmp && grep " ${KZ_FILE}\$" kz-checksums.txt | sha256sum -c -)
+    - tar -xzf "/tmp/${KZ_FILE}" -C /usr/local/bin kustomize
+    - helm version --short
+    - kubeconform -v
+    - kustomize version
+    - bash scripts/validate.sh

@@ -1,0 +1,14 @@
+# Applied by the bootstrap script with: kubectl -n argocd patch configmap argocd-cm --patch-file ...
+# Why: on kind there is no cloud load balancer, so an Ingress never gets an address.
+# Argo CD would show it as "Progressing" forever. This custom health check reports it as Healthy.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+  namespace: argocd
+data:
+  resource.customizations.health.networking.k8s.io_Ingress: |
+    hs = {}
+    hs.status = "Healthy"
+    hs.message = "Ingress accepted (no load balancer address expected on kind)"
+    return hs

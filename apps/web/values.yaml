@@ -1,0 +1,17 @@
+# Settings of the web that are the same in every environment.
+name: web
+component: frontend
+image:
+  repository: registry.gitlab.com/eventboard2/web
+ingress:
+  enabled: true
+dataProtection:
+  persistence:
+    enabled: true
+app:
+  env:
+    Services__UserServiceUrl: http://user-service
+    Services__EventServiceUrl: http://event-service
+    Services__EngagementServiceUrl: http://engagement-service
+networkPolicy:
+  allowIngressController: true

@@ -1,0 +1,108 @@
+# Default values of the generic dotnet-service chart.
+# apps/<service>/values.yaml holds what is the same in every environment.
+# apps/<service>/<env>.yaml holds the overrides of one environment (the CI promote jobs only change image.tag there).
+
+# Name of the service. It is also the Deployment name and the Service name (DNS: http://<name>).
+name: ""
+# api = backend service, frontend = the web.
+component: api
+# Shown by /version (App__EnvironmentName). One of: dev, uat, prod.
+environment: dev
+# Number of pods. Ignored when autoscaling.enabled is true.
+replicaCount: 1
+
+image:
+  # Set per service in apps/<service>/values.yaml. eventboard2 is replaced by scripts/set-gitlab-group.ps1.
+  repository: ""
+  # Overridden per environment by CI (promote.sh). The schema only allows a git SHA, so "latest" is rejected.
+  tag: "0000000"
+  pullPolicy: IfNotPresent
+# Only needed if the registry is private.
+imagePullSecrets:
+  - name: gitlab-registry
+
+app:
+  # The app uses DateTime.Now, so the pod time zone matters.
+  timezone: Asia/Bangkok
+  aspnetcoreEnvironment: Production
+  # Extra environment variables (map of NAME: value). They go into the ConfigMap.
+  env: {}
+
+# Environment variables read from a Secret: list of {name, secretName, key}.
+secretEnv: []
+# Secrets mounted as files: list of {name, secretName, mountPath, items}. items is an optional list of keys to mount.
+secretFiles: []
+
+database:
+  # true for the services that own a database. The Secret has the keys username, password, database.
+  enabled: false
+  existingSecret: ""
+  # Host of the shared PostgreSQL (Service "postgres" from platform/env).
+  host: postgres
+  port: 5432
+
+# Database migration Job (Argo CD Sync hook, runs before the Deployment). Needs database.enabled.
+migration:
+  enabled: false
+  backoffLimit: 6
+  activeDeadlineSeconds: 600
+  # Image with psql. The Job waits until the service database accepts a login.
+  waitImage:
+    repository: postgres
+    tag: 16-alpine
+
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {cpu: "1", memory: 512Mi}
+
+probes:
+  # Startup and liveness do not touch the database, so a DB outage never restarts the pods.
+  startup: {path: /healthz/live, periodSeconds: 2, failureThreshold: 60}
+  liveness: {path: /healthz/live, periodSeconds: 10, timeoutSeconds: 3, failureThreshold: 3}
+  # Readiness checks the database for the API services. If it fails, the pod leaves the Service (no restart).
+  readiness: {path: /healthz/ready, periodSeconds: 5, timeoutSeconds: 3, failureThreshold: 3}
+
+service:
+  port: 80
+  targetPort: 8080
+
+ingress:
+  enabled: false
+  className: traefik
+  host: ""
+
+# The ASP.NET key ring (login cookies). Only the web needs it.
+dataProtection:
+  persistence:
+    enabled: false
+    size: 64Mi
+    storageClassName: standard
+
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 4
+  targetCPUUtilizationPercentage: 70
+
+pdb:
+  enabled: false
+  minAvailable: 1
+
+networkPolicy:
+  enabled: true
+  # Names (app.kubernetes.io/name) of the services that may call this one on port 8080.
+  allowFromApps: []
+  # true for the web: the ingress controller may call it.
+  allowIngressController: false
+  # Namespace of the ingress controller (Traefik).
+  ingressNamespace: traefik
+
+# Pods meet the "restricted" Pod Security level.
+podSecurityContext:
+  runAsNonRoot: true
+  seccompProfile: {type: RuntimeDefault}
+  fsGroup: 1654
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities: {drop: [ALL]}

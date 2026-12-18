@@ -1,0 +1,15 @@
+# Deny all incoming traffic to every pod in the namespace.
+# Each service chart then opens port 8080 for the callers it needs (networkPolicy.allowFromApps).
+# Egress is not restricted (DNS makes egress rules more complex); see docs/industry-notes.md.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  labels:
+    app.kubernetes.io/name: default-deny-ingress
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress

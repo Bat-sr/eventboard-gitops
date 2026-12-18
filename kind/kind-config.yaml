@@ -1,0 +1,17 @@
+# One-node kind cluster. Traefik listens on NodePort 30080/30443,
+# and kind maps them to ports 80/443 on this computer (127.0.0.1 only).
+# If port 80 is already used on your PC, change hostPort 80 to 8088 and add ":8088" to every URL.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: eventboard
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - containerPort: 30080
+        hostPort: 80
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      - containerPort: 30443
+        hostPort: 443
+        listenAddress: "127.0.0.1"
+        protocol: TCP

@@ -1,0 +1,102 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "dotnet-service chart values",
+  "type": "object",
+  "required": ["name", "component", "environment", "image"],
+  "additionalProperties": true,
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9-]+$",
+      "maxLength": 50
+    },
+    "component": {
+      "type": "string",
+      "enum": ["api", "frontend"]
+    },
+    "environment": {
+      "type": "string",
+      "enum": ["dev", "uat", "prod"]
+    },
+    "replicaCount": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "image": {
+      "type": "object",
+      "required": ["repository", "tag"],
+      "properties": {
+        "repository": {"type": "string", "minLength": 1},
+        "tag": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{7,40}$",
+          "description": "A git commit SHA. 'latest' is rejected on purpose."
+        },
+        "pullPolicy": {"type": "string", "enum": ["Always", "IfNotPresent", "Never"]}
+      }
+    },
+    "secretEnv": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "secretName", "key"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "secretName": {"type": "string", "minLength": 1},
+          "key": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "secretFiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "secretName", "mountPath"],
+        "properties": {
+          "name": {"type": "string", "minLength": 1},
+          "secretName": {"type": "string", "minLength": 1},
+          "mountPath": {"type": "string", "pattern": "^/"},
+          "items": {"type": "array", "items": {"type": "string"}}
+        }
+      }
+    },
+    "ingress": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "className": {"type": "string"},
+        "host": {"type": "string"}
+      }
+    },
+    "database": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "existingSecret": {"type": "string"},
+        "host": {"type": "string"},
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535}
+      }
+    },
+    "migration": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"}
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "properties": {
+        "enabled": {"type": "boolean"},
+        "allowFromApps": {"type": "array", "items": {"type": "string"}},
+        "allowIngressController": {"type": "boolean"}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"database": {"properties": {"enabled": {"const": true}}, "required": ["enabled"]}}, "required": ["database"]},
+      "then": {"properties": {"database": {"properties": {"existingSecret": {"minLength": 1}}, "required": ["existingSecret"]}}}
+    }
+  ]
+}

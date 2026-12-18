@@ -1,0 +1,95 @@
+# Creates the three roles and databases (users_db, events_db, engagement_db). Safe to run on every sync.
+# Sync hook in wave 1: the StatefulSet and Service (wave 0) must be ready first.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: postgres-init
+  labels:
+    app.kubernetes.io/name: postgres-init
+    app.kubernetes.io/component: database-init
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+    argocd.argoproj.io/sync-wave: "1"
+spec:
+  backoffLimit: 6
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: postgres-init
+        app.kubernetes.io/component: database-init
+        eventboard.io/db-client: "true"
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: wait-for-postgres
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - 'until pg_isready -h postgres -p 5432; do echo waiting for postgres; sleep 2; done'
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests: {cpu: 10m, memory: 16Mi}
+            limits: {cpu: 100m, memory: 64Mi}
+      containers:
+        - name: init
+          image: postgres:16-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["sh", "/scripts/init-databases.sh"]
+          env:
+            - name: PGHOST
+              value: postgres
+            - name: PGUSER
+              value: postgres
+            - name: PGPASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-admin
+                  key: password
+            - name: USERS_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: users-db
+                  key: password
+            - name: EVENTS_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: events-db
+                  key: password
+            - name: ENGAGEMENT_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: engagement-db
+                  key: password
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+          volumeMounts:
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+      volumes:
+        - name: scripts
+          configMap:
+            name: postgres-init-script

@@ -1,0 +1,26 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "dotnet-service.fullname" . }}-config
+  labels:
+    {{- include "dotnet-service.labels" . | nindent 4 }}
+  annotations:
+    # Created before the migration Job hook (wave 0) reads it.
+    argocd.argoproj.io/sync-wave: "-1"
+data:
+  ASPNETCORE_ENVIRONMENT: {{ .Values.app.aspnetcoreEnvironment | quote }}
+  TZ: {{ .Values.app.timezone | quote }}
+  DOTNET_gcServer: "0"
+  # Built-in ASP.NET switch: trust X-Forwarded-* headers from the ingress. No code change needed.
+  ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+  # TLS ends at the ingress.
+  App__UseHttpsRedirection: "false"
+  App__EnvironmentName: {{ .Values.environment | quote }}
+  # The migration Job does the migrating, not every pod at startup.
+  Database__MigrateOnStartup: "false"
+  {{- if .Values.dataProtection.persistence.enabled }}
+  DataProtection__KeysPath: "/app/keys"
+  {{- end }}
+  {{- range $name, $value := .Values.app.env }}
+  {{ $name }}: {{ $value | quote }}
+  {{- end }}

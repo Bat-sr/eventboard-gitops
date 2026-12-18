@@ -1,0 +1,11 @@
+# Overrides for prod. image.tag is managed by CI (promote.sh). Do not edit it by hand.
+environment: prod
+image:
+  tag: "0000000"
+ingress:
+  host: eventboard.localtest.me
+replicaCount: 2
+pdb:
+  enabled: true
+autoscaling:
+  enabled: true

@@ -1,0 +1,31 @@
+# Settings of event-service that are the same in every environment.
+name: event-service
+component: api
+image:
+  repository: registry.gitlab.com/eventboard2/event-service
+database:
+  enabled: true
+  existingSecret: events-db
+migration:
+  enabled: true
+# Only the public key is mounted (the service can check user tokens, not create them).
+secretFiles:
+  - name: jwt
+    secretName: jwt-user-keys
+    mountPath: /app/secrets/jwt
+    items:
+      - public.pem
+secretEnv:
+  - name: InternalAuth__Key
+    secretName: jwt-internal
+    key: key
+app:
+  env:
+    Jwt__PublicKeyPath: /app/secrets/jwt/public.pem
+    InternalAuth__ServiceName: event-service
+    Services__UserServiceUrl: http://user-service
+    Services__EngagementServiceUrl: http://engagement-service
+networkPolicy:
+  allowFromApps:
+    - web
+    - engagement-service

@@ -1,0 +1,58 @@
+# Two AppProjects = least privilege.
+# "platform" may install cluster-wide things (Traefik, metrics-server).
+# "eventboard" may only deploy into eventboard-* namespaces from this one repo.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: Cluster add-ons (ingress controller, metrics)
+  sourceRepos:
+    - https://gitlab.com/eventboard2/gitops.git
+    - https://traefik.github.io/charts
+    - https://kubernetes-sigs.github.io/metrics-server/
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: traefik
+    - server: https://kubernetes.default.svc
+      namespace: kube-system
+  # The charts install CRDs, ClusterRoles and other cluster-scoped objects.
+  # That is why they live in their own, separate project.
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"
+---
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: eventboard
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: EventBoard environments (dev, uat, prod)
+  sourceRepos:
+    - https://gitlab.com/eventboard2/gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "eventboard-*"
+  # Only Namespaces may be created at cluster level.
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  # Example: block automatic syncs of prod on weekends (kept off for the demo).
+  # syncWindows:
+  #   - kind: deny
+  #     schedule: "0 0 * * 6"
+  #     duration: 48h
+  #     applications:
+  #       - "*-prod"
+  # Demo of a restriction: this project cannot create quotas or limit ranges.
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange

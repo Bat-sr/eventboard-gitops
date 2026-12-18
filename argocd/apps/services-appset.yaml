@@ -1,0 +1,66 @@
+# One Application per service per environment: 3 environments x every folder in apps/ = 12 Applications.
+# To add a service: add apps/<name>/{values,dev,uat,prod}.yaml. Nothing else.
+# To add an environment: add it to the list below, add <env>.yaml to each service and an overlay in platform/env/overlays.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: services
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - list:
+              elements:
+                - env: dev
+                - env: uat
+                - env: prod
+          - git:
+              repoURL: https://gitlab.com/eventboard2/gitops.git
+              revision: main
+              directories:
+                - path: apps/*
+  template:
+    metadata:
+      name: "{{.path.basename}}-{{.env}}"
+      labels:
+        env: "{{.env}}"
+        service: "{{.path.basename}}"
+    spec:
+      project: eventboard
+      source:
+        repoURL: https://gitlab.com/eventboard2/gitops.git
+        targetRevision: main
+        path: charts/dotnet-service
+        helm:
+          releaseName: "{{.path.basename}}"
+          valueFiles:
+            - "../../apps/{{.path.basename}}/values.yaml"
+            - "../../apps/{{.path.basename}}/{{.env}}.yaml"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "eventboard-{{.env}}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true
+          - PruneLast=true
+        managedNamespaceMetadata:
+          labels:
+            pod-security.kubernetes.io/enforce: baseline
+            pod-security.kubernetes.io/warn: restricted
+            pod-security.kubernetes.io/audit: restricted
+        retry:
+          limit: 5
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m
+  # If this ApplicationSet is deleted by mistake, the Applications and their resources stay.
+  syncPolicy:
+    preserveResourcesOnDeletion: true

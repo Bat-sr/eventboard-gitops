@@ -1,0 +1,4 @@
+# Overrides for uat. image.tag is managed by CI (promote.sh). Do not edit it by hand.
+environment: uat
+image:
+  tag: "0000000"

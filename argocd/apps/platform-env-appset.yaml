@@ -1,0 +1,51 @@
+# One platform Application per environment: the shared PostgreSQL, the database init Job and the NetworkPolicies.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: platform-env
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - list:
+        elements:
+          - env: dev
+          - env: uat
+          - env: prod
+  template:
+    metadata:
+      name: "platform-{{.env}}"
+      labels:
+        env: "{{.env}}"
+        service: platform
+    spec:
+      project: eventboard
+      source:
+        repoURL: https://gitlab.com/eventboard2/gitops.git
+        targetRevision: main
+        path: "platform/env/overlays/{{.env}}"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "eventboard-{{.env}}"
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true
+        managedNamespaceMetadata:
+          labels:
+            pod-security.kubernetes.io/enforce: baseline
+            pod-security.kubernetes.io/warn: restricted
+            pod-security.kubernetes.io/audit: restricted
+        retry:
+          limit: 5
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m
+  # If this ApplicationSet is deleted by mistake, the Applications and their resources (incl. the databases) stay.
+  syncPolicy:
+    preserveResourcesOnDeletion: true

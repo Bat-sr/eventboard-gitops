@@ -1,0 +1,8 @@
+{{ .Values.name }} ({{ .Values.environment }}) deployed, image tag {{ .Values.image.tag }}.
+
+Pods:     kubectl -n {{ .Release.Namespace }} get pods -l app.kubernetes.io/name={{ .Values.name }}
+In cluster: http://{{ .Values.name }}.{{ .Release.Namespace }}.svc.cluster.local
+{{- if .Values.ingress.enabled }}
+Open:     http://{{ .Values.ingress.host }}/
+Version:  http://{{ .Values.ingress.host }}/version
+{{- end }}
