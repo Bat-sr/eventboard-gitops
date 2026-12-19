@@ -29,9 +29,9 @@ spec:
             enabled: true
           kubernetesCRD:
             enabled: true
-        logs:
-          access:
-            enabled: true
+        # Chart 42 schema: access logs are under accessLog (the old logs.access key is rejected).
+        accessLog:
+          enabled: true
   destination:
     server: https://kubernetes.default.svc
     namespace: traefik
