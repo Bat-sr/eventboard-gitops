@@ -2,3 +2,4 @@
 environment: dev
 image:
   tag: "529d243f"
+replicaCount: 3
