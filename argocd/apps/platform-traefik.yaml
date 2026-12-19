@@ -15,7 +15,10 @@ spec:
       releaseName: traefik
       valuesObject:
         service:
-          type: NodePort
+          # Chart 42: the Service type is under service.spec (a plain service.type is ignored).
+          # NodePort: kind has no cloud load balancer, a LoadBalancer Service would stay <pending>.
+          spec:
+            type: NodePort
         ports:
           web:
             nodePort: 30080
