@@ -1,11 +1,10 @@
-# Applied by the bootstrap script with: kubectl -n argocd patch configmap argocd-cm --patch-file ...
+# Used as a kustomize patch by argocd/bootstrap/kustomization.yaml (no namespace here: the namespace is set by the kustomization).
 # Why: on kind there is no cloud load balancer, so an Ingress never gets an address.
 # Argo CD would show it as "Progressing" forever. This custom health check reports it as Healthy.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: argocd-cm
-  namespace: argocd
 data:
   resource.customizations.health.networking.k8s.io_Ingress: |
     hs = {}
