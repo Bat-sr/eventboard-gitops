@@ -1,7 +1,7 @@
 # Overrides for prod. image.tag is managed by CI (promote.sh). Do not edit it by hand.
 environment: prod
 image:
-  tag: "529d243f"
+  tag: "91f09eff"
 replicaCount: 2
 pdb:
   enabled: true
