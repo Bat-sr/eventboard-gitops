@@ -1,0 +1,56 @@
+# One Application per service, prod only, on AWS EKS.
+# Same chart and same prod.yaml as on kind (same image tags, same promotion MR), plus apps/<name>/eks-prod.yaml
+# for what is different on AWS (ALB ingress, domain). Services without eks-prod.yaml use prod.yaml only.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: services
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://gitlab.com/eventboard2/gitops.git
+        revision: main
+        directories:
+          - path: apps/*
+  template:
+    metadata:
+      name: "{{.path.basename}}-prod"
+      labels:
+        env: prod
+        service: "{{.path.basename}}"
+        cluster: eks
+    spec:
+      project: eventboard
+      source:
+        repoURL: https://gitlab.com/eventboard2/gitops.git
+        targetRevision: main
+        path: charts/dotnet-service
+        helm:
+          releaseName: "{{.path.basename}}"
+          ignoreMissingValueFiles: true
+          valueFiles:
+            - "../../apps/{{.path.basename}}/values.yaml"
+            - "../../apps/{{.path.basename}}/prod.yaml"
+            - "../../apps/{{.path.basename}}/eks-prod.yaml"
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: eventboard-prod
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
+        syncOptions:
+          - CreateNamespace=true
+          - ServerSideApply=true
+          - PruneLast=true
+        retry:
+          limit: 5
+          backoff:
+            duration: 10s
+            factor: 2
+            maxDuration: 3m
+  syncPolicy:
+    preserveResourcesOnDeletion: true

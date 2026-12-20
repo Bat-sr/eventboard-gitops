@@ -1,0 +1,23 @@
+# Extra values for prod on AWS EKS only (argocd/eks). Loaded after prod.yaml, so the image tag stays the one in prod.yaml.
+# Traffic: Cloudflare (proxied, Full strict) -> ALB (HTTPS, ACM certificate found by host name) -> web pods (target-type ip).
+ingress:
+  className: alb
+  host: eventboard.saharat-t.xyz
+  annotations:
+    alb.ingress.kubernetes.io/scheme: internet-facing
+    alb.ingress.kubernetes.io/target-type: ip
+    alb.ingress.kubernetes.io/listen-ports: '[{"HTTP": 80}, {"HTTPS": 443}]'
+    alb.ingress.kubernetes.io/ssl-redirect: "443"
+    alb.ingress.kubernetes.io/ssl-policy: ELBSecurityPolicy-TLS13-1-2-2021-06
+    alb.ingress.kubernetes.io/healthcheck-path: /healthz/ready
+    alb.ingress.kubernetes.io/group.name: eventboard
+    external-dns.alpha.kubernetes.io/cloudflare-proxied: "true"
+# The key ring volume is ReadWriteOnce (EBS): it can be attached to one node only.
+# All web pods (also the new pod in a rolling update) must run on the node that has the volume.
+affinity:
+  podAffinity:
+    requiredDuringSchedulingIgnoredDuringExecution:
+      - topologyKey: kubernetes.io/hostname
+        labelSelector:
+          matchLabels:
+            app.kubernetes.io/name: web
