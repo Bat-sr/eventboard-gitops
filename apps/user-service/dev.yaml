@@ -1,5 +1,5 @@
 # Overrides for dev. image.tag is managed by CI (promote.sh). Do not edit it by hand.
 environment: dev
 image:
-  tag: "529d243f"
+  tag: "91f09eff"
 replicaCount: 3
