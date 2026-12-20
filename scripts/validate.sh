@@ -31,6 +31,15 @@ for s in $SERVICES; do
   done
 done
 
+step "3b/7 helm template (EKS prod: prod.yaml + eks-prod.yaml)"
+for s in $SERVICES; do
+  if [ -f "apps/$s/eks-prod.yaml" ]; then
+    helm lint charts/dotnet-service -f "apps/$s/values.yaml" -f "apps/$s/prod.yaml" -f "apps/$s/eks-prod.yaml"
+    helm template "$s" charts/dotnet-service -n eventboard-prod -f "apps/$s/values.yaml" -f "apps/$s/prod.yaml" -f "apps/$s/eks-prod.yaml" > "$RENDER_DIR/render-$s-eks-prod.yaml"
+    echo "rendered $s eks-prod: $(grep -c '^kind:' "$RENDER_DIR/render-$s-eks-prod.yaml") objects"
+  fi
+done
+
 step "4/7 schema guard: image.tag=latest must be rejected"
 if helm template web charts/dotnet-service -f apps/web/values.yaml -f apps/web/dev.yaml --set image.tag=latest > /dev/null 2>&1; then
   echo "FAIL: the chart accepted image.tag=latest" >&2
@@ -50,7 +59,7 @@ KC_ARGS=(-strict -summary -kubernetes-version 1.33.0 -schema-location default
 if [ "${KUBECONFORM_OFFLINE:-0}" = "1" ]; then
   KC_ARGS+=(-ignore-missing-schemas)
 fi
-kubeconform "${KC_ARGS[@]}" "$RENDER_DIR"/render-*.yaml "$RENDER_DIR"/platform-*.yaml argocd/apps argocd/bootstrap/root-app.yaml
+kubeconform "${KC_ARGS[@]}" "$RENDER_DIR"/render-*.yaml "$RENDER_DIR"/platform-*.yaml argocd/apps argocd/eks argocd/bootstrap/root-app.yaml
 
 step "6b/7 no ':latest' image in any rendered file"
 if grep -n ':latest' "$RENDER_DIR"/render-*.yaml "$RENDER_DIR"/platform-*.yaml; then

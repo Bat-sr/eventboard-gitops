@@ -8,6 +8,9 @@ metadata:
   annotations:
     # Wave 2: after the Deployment exists.
     argocd.argoproj.io/sync-wave: "2"
+    {{- with .Values.ingress.annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
 spec:
   ingressClassName: {{ .Values.ingress.className }}
   rules:

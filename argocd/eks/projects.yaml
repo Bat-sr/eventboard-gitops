@@ -1,0 +1,24 @@
+# AppProject for the EKS cluster: prod only. The cluster add-ons (ALB controller, external-dns, Argo CD)
+# are installed by Terraform (eventboard2/infra), so there is no "platform" project here.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: eventboard
+  namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "-1"
+spec:
+  description: EventBoard prod on AWS EKS
+  sourceRepos:
+    - https://gitlab.com/eventboard2/gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: eventboard-prod
+  clusterResourceWhitelist:
+    - group: ""
+      kind: Namespace
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange

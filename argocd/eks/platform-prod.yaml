@@ -1,0 +1,34 @@
+# PostgreSQL, the database init Job and the NetworkPolicies for prod on EKS (same overlay as on kind).
+# storageClassName "standard" is created by Terraform and points to encrypted gp3 EBS volumes.
+# Note: the NetworkPolicies are only enforced when the VPC CNI network policy agent is turned on.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-prod
+  namespace: argocd
+  labels:
+    env: prod
+    service: platform
+    cluster: eks
+spec:
+  project: eventboard
+  source:
+    repoURL: https://gitlab.com/eventboard2/gitops.git
+    targetRevision: main
+    path: platform/env/overlays/prod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: eventboard-prod
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
