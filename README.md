@@ -9,9 +9,35 @@ This repo holds **what should run** in Kubernetes. It does not hold app code.
 The four service repos build the images. This repo says which image tag of which service runs in dev, uat and prod.
 [Argo CD](https://argo-cd.readthedocs.io/) runs inside the cluster, watches this repo, and makes the cluster match it.
 
-> Status: written and checked with linters, a Helm stand-in renderer and schema validators.
-> The first full run on GitLab, docker compose and a kind cluster is for you to do (see `../GETTING-STARTED.md`).
-> Results from your own run: (fill in after your run).
+## Verified results (December 2026)
+
+Everything below was run for real, not only written.
+
+| What | Result |
+|---|---|
+| CI of 4 service repos (lint, unit tests, SonarQube Cloud, OWASP Dependency-Check, build, Trivy, SBOM, promote) | all green; one web pipeline from push to promoted tag: about 4 minutes |
+| End-to-end test in CI (`e2e:compose`: whole system on docker compose, images from the registry) | smoke test + feature parity **18/18** (3 users, every feature of the original app) |
+| kind cluster + Argo CD (app-of-apps, 2 ApplicationSets) | 18 apps Synced/Healthy: Traefik, metrics-server, 3 platform apps, 4 services x dev/uat/prod |
+| Production approval | prod changes only by merging the merge request the CI bot opens; done for all 4 services |
+| Rolling update | web "v2" pushed, dev and uat updated with no downtime, prod waited for approval |
+| Rollback | `git revert` of the deploy commit put dev back to v1 in seconds, no rebuild |
+| Self-heal | `kubectl scale` to 2 replicas while Git says 3: Argo CD put it back to 3 |
+| Pod deleted | ReplicaSet replaced it; prod kept serving (2 replicas, PodDisruptionBudget) |
+| HPA | prod web autoscales between 2 and 4 pods on CPU (metrics-server); load test: `k6 run loadtest/k6-smoke.js` (30 virtual users) |
+
+### Problems found and fixed during the real run
+
+- **OWASP false positive (CVSS 9.8):** Dependency-Check matched the .NET library *Npgsql 10* to the *PostgreSQL server 10* CPE. Checked the CVEs (server bugs from 2018-2019), then added a suppression with the reason written in the file, instead of turning the scan off.
+- **Argo CD kept retrying an old revision:** prod first pointed at a placeholder tag, the migration Job could not pull it, and the automatic retries reused the old revision. Fixed by terminating the stuck operation and syncing the new revision. Lesson: promote a real version to prod as the first step.
+- **Helm chart schema changed (Traefik chart 42):** `logs.access` was rejected and `service.type` was ignored. Moved to `accessLog` and `service.spec.type`, validated against the chart's JSON schema.
+- **Kustomize patch did not match:** the Argo CD ConfigMap patch had a namespace the upstream manifest did not have yet. Removed it; reproduced and verified with the same kustomize version.
+- **Flaky test script (exit 141):** `head -1` under `set -o pipefail` killed the producer with SIGPIPE. Replaced with a pipe that reads to the end.
+
+### Links
+
+- GitHub mirrors (read-only copies of GitLab): [gitops](https://github.com/Bat-sr/eventboard-gitops), [ci-templates](https://github.com/Bat-sr/eventboard-ci-templates), [web](https://github.com/Bat-sr/eventboard-web), [user-service](https://github.com/Bat-sr/eventboard-user-service), [event-service](https://github.com/Bat-sr/eventboard-event-service), [engagement-service](https://github.com/Bat-sr/eventboard-engagement-service)
+- SonarQube Cloud: [user-service](https://sonarcloud.io/project/overview?id=Bat-sr_eventboard-user-service), [web](https://sonarcloud.io/project/overview?id=Bat-sr_eventboard-web)
+- Source of truth: GitLab group `eventboard2` (private); pushes are mirrored to GitHub.
 
 ## The six repos
 
@@ -110,6 +136,6 @@ It needs yamllint, helm 3, kustomize and kubeconform. The same script runs in th
 
 ## First steps
 
-1. Replace the placeholder group: `.\scripts\set-gitlab-group.ps1 -Group <your-group>`
-2. Create the cluster: `pwsh .\scripts\bootstrap-kind.ps1`
+1. Create a group deploy token (`read_repository`, `read_registry`) in GitLab.
+2. Create the cluster (PowerShell 7.4+): `.\scripts\bootstrap-kind.ps1 -RegistryUser <token user> -RegistryToken $tok`
 3. Follow `../GETTING-STARTED.md` for the GitLab web UI steps, the pipelines and the checks.
