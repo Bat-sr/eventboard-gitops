@@ -1,6 +1,6 @@
 # Overrides for dev. image.tag is managed by CI (promote.sh). Do not edit it by hand.
 environment: dev
 image:
-  tag: "f3b894be"
+  tag: "75dc3a95"
 ingress:
   host: dev.eventboard.localtest.me
