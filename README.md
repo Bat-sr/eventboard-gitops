@@ -26,6 +26,20 @@ Everything below was run for real, not only written.
 | AWS EKS (prod) | `terraform apply` from GitLab CI (OIDC, no AWS keys) built EKS + ALB + ACM + external-dns + Argo CD in about 25 minutes; Argo CD deployed prod from `argocd/eks`; **https://eventboard.saharat-t.xyz** answered over HTTPS, `/healthz/ready` = 200, version v2. Destroyed after the demo (credits) |
 | HPA | prod web autoscales between 2 and 4 pods on CPU (metrics-server); load test: `k6 run loadtest/k6-smoke.js` (30 virtual users) |
 
+### Screenshots
+
+**Prod on AWS EKS** (21 Dec 2026): real domain, HTTPS (ACM certificate behind Cloudflare), web v2
+
+![Prod on AWS EKS over HTTPS](docs/images/eks-prod-https.jpg)
+
+**The same app on the laptop (kind)**: one cluster, three environments, each with its own namespace and database (20 Dec 2026, prod before the v2 rollout)
+
+| dev | uat | prod |
+|---|---|---|
+| ![dev on kind](docs/images/kind-dev.jpg) | ![uat on kind](docs/images/kind-uat.jpg) | ![prod on kind](docs/images/kind-prod.jpg) |
+
+The data differs per environment on purpose (dev has a test post, uat and prod are empty): the environments share nothing.
+
 ### Problems found and fixed during the real run
 
 - **OWASP false positive (CVSS 9.8):** Dependency-Check matched the .NET library *Npgsql 10* to the *PostgreSQL server 10* CPE. Checked the CVEs (server bugs from 2018-2019), then added a suppression with the reason written in the file, instead of turning the scan off.
