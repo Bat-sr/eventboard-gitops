@@ -9,6 +9,89 @@ This repo holds **what should run** in Kubernetes. It does not hold app code.
 The four service repos build the images. This repo says which image tag of which service runs in dev, uat and prod.
 [Argo CD](https://argo-cd.readthedocs.io/) runs inside the cluster, watches this repo, and makes the cluster match it.
 
+## Project structure
+
+The project has three layers. Each layer lives in its own repos and only talks to the next one.
+
+```mermaid
+flowchart TB
+    subgraph L1["1. Code: what the app does"]
+        W["web"] ~~~ U["user-service"] ~~~ E["event-service"] ~~~ G["engagement-service"]
+    end
+    subgraph L2["2. Delivery: how a change becomes a running version"]
+        CT["ci-templates<br/>shared pipeline"] ~~~ REG[("GitLab registry<br/>images :SHA")] ~~~ GO["gitops<br/>which tag runs where"]
+    end
+    subgraph L3["3. Platform: where it runs"]
+        KIND["kind on a laptop<br/>dev, uat, prod"] ~~~ EKS["AWS EKS (repo infra)<br/>prod"]
+    end
+    L1 -- "git push → CI test, scan, build" --> L2
+    L2 -- "Argo CD pulls Git" --> L3
+```
+
+### All repos and their main folders
+
+```text
+GitLab group eventboard2 (mirrored to github.com/Bat-sr/eventboard-<repo>)
+│
+├── web/                          ASP.NET Core MVC website (pages, cookie login), no database
+├── user-service/                 users, login, user tokens → users_db
+│   ├── src/EventBoard.UserService/
+│   │   ├── Controllers/          HTTP API (/api/auth, /api/users)
+│   │   ├── Auth/                 JWT setup, token issuer (RS256 private key only here)
+│   │   ├── Data/ + Migrations/   EF Core DbContext and database migrations
+│   │   ├── Health/               health checks (/healthz/ready)
+│   │   └── Program.cs
+│   ├── tests/                    unit + flow tests (run in CI)
+│   ├── Dockerfile                multi-stage build, non-root runtime image
+│   └── .gitlab-ci.yml            includes the shared pipeline from ci-templates
+├── event-service/                posts, applications, invitations, outbox → events_db (same layout)
+├── engagement-service/           notifications, reviews, expiry job → engagement_db (same layout)
+│
+├── ci-templates/
+│   ├── templates/dotnet-service.yml   the one pipeline all 4 services use
+│   └── images/promote, images/odc-data  helper images (tag promotion, OWASP data cache)
+│
+├── gitops/  (this repo)
+│   ├── charts/dotnet-service/    one Helm chart for all 4 services (+ values.schema.json)
+│   ├── apps/<service>/           values.yaml + dev/uat/prod.yaml (image tag written by CI)
+│   │                             + eks-prod.yaml (web only: ALB, domain)
+│   ├── platform/env/             PostgreSQL, DB init Job, NetworkPolicies (Kustomize base + 3 overlays)
+│   ├── argocd/bootstrap/         Argo CD install for kind + root app
+│   ├── argocd/apps/              kind: projects, ApplicationSets, Traefik, metrics-server
+│   ├── argocd/eks/               EKS: project, prod-only ApplicationSet, platform app
+│   ├── local/                    docker compose of the whole system (+ e2e override)
+│   ├── scripts/                  bootstrap-kind, validate, smoke test, feature-parity test
+│   ├── loadtest/                 k6 script
+│   └── docs/                     architecture, runbook, demo, troubleshooting, images
+│
+└── infra/
+    ├── *.tf                      VPC, EKS, IAM, ACM + Cloudflare, add-ons, secrets
+    ├── bootstrap/                CloudFormation: GitLab OIDC → IAM role
+    ├── scripts/pre-destroy.sh    removes ALB, DNS record, volumes before destroy
+    └── .gitlab-ci.yml            plan / apply / destroy / inventory
+```
+
+### The app inside the cluster
+
+| Service | Owns | Database | Reachable from |
+|---|---|---|---|
+| web | pages, forms, login cookie | none | internet (Ingress: Traefik on kind, ALB on EKS) |
+| user-service | users, passwords, profiles, user tokens | `users_db` | web, event, engagement |
+| event-service | posts, applications, invitations, outbox | `events_db` | web, engagement |
+| engagement-service | notifications, reviews, expiry job | `engagement_db` | web, event |
+
+One PostgreSQL server per environment holds the three databases; each service has its own database user and cannot read the others.
+Calls between services, the login design and the outbox are explained in [docs/architecture.md](docs/architecture.md).
+
+### Where each environment runs
+
+| Environment | Cluster | Namespace | URL | How it is updated |
+|---|---|---|---|---|
+| dev | kind (laptop) | `eventboard-dev` | http://dev.eventboard.localtest.me | CI commits the new tag |
+| uat | kind (laptop) | `eventboard-uat` | http://uat.eventboard.localtest.me | CI commits the new tag |
+| prod | kind (laptop) | `eventboard-prod` | http://eventboard.localtest.me | merge request (human approval) |
+| prod | AWS EKS (Sydney) | `eventboard-prod` | https://eventboard.saharat-t.xyz (only while the demo cluster runs) | the same merge request |
+
 ## Verified results (December 2026)
 
 Everything below was run for real, not only written.
@@ -196,4 +279,5 @@ It needs yamllint, helm 3, kustomize and kubeconform. The same script runs in th
 1. Create a group deploy token (`read_repository`, `read_registry`) in GitLab.
 2. Create the cluster (PowerShell 7.4+): `.\scripts\bootstrap-kind.ps1 -RegistryUser <token user> -RegistryToken $tok`
 3. Follow `../GETTING-STARTED.md` for the GitLab web UI steps, the pipelines and the checks.
+
 
